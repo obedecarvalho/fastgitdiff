@@ -132,7 +132,7 @@ func (r repository) stats(ctx context.Context, a, b endpoint) ([]fileStat, error
 	}
 	return files, nil
 }
-func (r repository) options(ctx context.Context, query string, offset int) ([]endpoint, bool, error) {
+func (r repository) options(ctx context.Context, group, query string, offset int) ([]endpoint, bool, error) {
 	const page = 100
 	var result []endpoint
 	seen := 0
@@ -151,15 +151,62 @@ func (r repository) options(ctx context.Context, query string, offset int) ([]en
 		}
 		return true
 	}
-	if !add(endpoint{"index", "", "Staged (índice)"}) || !add(endpoint{"work", "", "Diretório de trabalho"}) {
-		return result, more, nil
-	}
-	if _, err := r.git(ctx, "rev-parse", "--verify", "HEAD^{commit}"); err == nil {
-		if !add(endpoint{"tree", "HEAD", "HEAD"}) {
+	if group != "Commits" {
+		refs := map[string]string{"Branches": "refs/heads/", "Remotas": "refs/remotes/", "Tags": "refs/tags/"}
+		prefix, ok := refs[group]
+		if !ok {
+			return nil, false, fmt.Errorf("tipo desconhecido: %s", group)
+		}
+		c := exec.CommandContext(ctx, "git", "for-each-ref", "--format=%(refname)%09%(refname:short)", prefix)
+		c.Dir = r.dir
+		pipe, err := c.StdoutPipe()
+		if err != nil {
+			return nil, false, err
+		}
+		if err = c.Start(); err != nil {
+			return nil, false, err
+		}
+		scan := bufio.NewScanner(pipe)
+		stop := false
+		for scan.Scan() {
+			p := strings.SplitN(scan.Text(), "\t", 2)
+			if len(p) != 2 {
+				continue
+			}
+			typ := "Branch"
+			if strings.HasPrefix(p[0], "refs/remotes/") {
+				typ = "Remota"
+			}
+			if strings.HasPrefix(p[0], "refs/tags/") {
+				typ = "Tag"
+			}
+			if !add(endpoint{"tree", p[0], typ + ": " + p[1]}) {
+				stop = true
+				break
+			}
+		}
+		if stop {
+			_ = c.Process.Kill()
+		}
+		scanErr := scan.Err()
+		waitErr := c.Wait()
+		if !stop && scanErr != nil {
+			return nil, false, scanErr
+		}
+		if !stop && waitErr != nil {
+			return nil, false, waitErr
+		}
+		if stop {
 			return result, more, nil
 		}
+		return result, more, nil
 	}
-	c := exec.CommandContext(ctx, "git", "for-each-ref", "--format=%(refname)%09%(refname:short)", "refs/heads/", "refs/remotes/", "refs/tags/")
+	// Stream history from local branches, tags and HEAD without retaining it all.
+	logArgs := []string{"log", "--branches", "--tags", "--format=%H%x09%h%x09%as%x09%s"}
+	if _, err := r.git(ctx, "rev-parse", "--verify", "HEAD^{commit}"); err == nil {
+		logArgs = append(logArgs, "HEAD")
+	}
+	c := exec.CommandContext(ctx, "git", logArgs...)
 	c.Dir = r.dir
 	pipe, err := c.StdoutPipe()
 	if err != nil {
@@ -169,55 +216,8 @@ func (r repository) options(ctx context.Context, query string, offset int) ([]en
 		return nil, false, err
 	}
 	scan := bufio.NewScanner(pipe)
-	stop := false
-	for scan.Scan() {
-		p := strings.SplitN(scan.Text(), "\t", 2)
-		if len(p) != 2 {
-			continue
-		}
-		typ := "Branch"
-		if strings.HasPrefix(p[0], "refs/remotes/") {
-			typ = "Remota"
-		}
-		if strings.HasPrefix(p[0], "refs/tags/") {
-			typ = "Tag"
-		}
-		if !add(endpoint{"tree", p[0], typ + ": " + p[1]}) {
-			stop = true
-			break
-		}
-	}
-	if stop {
-		_ = c.Process.Kill()
-	}
-	scanErr := scan.Err()
-	waitErr := c.Wait()
-	if !stop && scanErr != nil {
-		return nil, false, scanErr
-	}
-	if !stop && waitErr != nil {
-		return nil, false, waitErr
-	}
-	if stop {
-		return result, more, nil
-	}
-	// Stream history from local branches, tags and HEAD without retaining it all.
-	logArgs := []string{"log", "--branches", "--tags", "--format=%H%x09%h%x09%as%x09%s"}
-	if _, err := r.git(ctx, "rev-parse", "--verify", "HEAD^{commit}"); err == nil {
-		logArgs = append(logArgs, "HEAD")
-	}
-	c = exec.CommandContext(ctx, "git", logArgs...)
-	c.Dir = r.dir
-	pipe, err = c.StdoutPipe()
-	if err != nil {
-		return nil, false, err
-	}
-	if err = c.Start(); err != nil {
-		return nil, false, err
-	}
-	scan = bufio.NewScanner(pipe)
 	scan.Buffer(make([]byte, 4096), 1024*1024)
-	stop = false
+	stop := false
 	for scan.Scan() {
 		p := strings.SplitN(scan.Text(), "\t", 4)
 		if len(p) != 4 {
@@ -235,8 +235,8 @@ func (r repository) options(ctx context.Context, query string, offset int) ([]en
 	if stop {
 		_ = c.Process.Kill()
 	}
-	scanErr = scan.Err()
-	waitErr = c.Wait()
+	scanErr := scan.Err()
+	waitErr := c.Wait()
 	if !stop && scanErr != nil {
 		return nil, false, scanErr
 	}

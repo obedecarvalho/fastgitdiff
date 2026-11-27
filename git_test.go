@@ -64,11 +64,11 @@ func TestUnbornRepository(t *testing.T) {
 	if err := r.validate(); err != nil {
 		t.Fatal(err)
 	}
-	opts, _, err := r.options(context.Background(), "", 0)
+	opts, _, err := r.options(context.Background(), "Commits", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(opts) != 2 {
+	if len(opts) != 0 {
 		t.Fatalf("options: %+v", opts)
 	}
 	if _, err := r.stats(context.Background(), endpoint{kind: "index"}, endpoint{kind: "work"}); err != nil {

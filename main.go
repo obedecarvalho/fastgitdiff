@@ -28,7 +28,7 @@ type model struct {
 	from, to                   endpoint
 	focus                      int // 0/1 selectors, 2 files
 	choosing, filtering        bool
-	query, filter              string
+	query, filter, group       string
 	options                    []endpoint
 	offset, cursor, fileCursor int
 	more, loading              bool
@@ -54,8 +54,19 @@ func (m *model) loadOptions() tea.Cmd {
 	m.cancel = cancel
 	m.loading = true
 	id := m.request
-	r, q, o := m.repo, m.query, m.offset
-	return func() tea.Msg { items, more, err := r.options(ctx, q, o); return optionsMsg{id, items, more, err} }
+	r, g, q, o := m.repo, m.group, m.query, m.offset
+	return func() tea.Msg { items, more, err := r.options(ctx, g, q, o); return optionsMsg{id, items, more, err} }
+}
+func (m *model) showGroups() {
+	m.invalidate()
+	m.group, m.query, m.message = "", "", ""
+	m.offset, m.cursor = 0, 0
+	m.more = false
+	m.options = []endpoint{{kind: "index", label: "Staged (índice)"}, {kind: "work", label: "Diretório de trabalho"}}
+	if _, err := m.repo.git(context.Background(), "rev-parse", "--verify", "HEAD^{commit}"); err == nil {
+		m.options = append(m.options, endpoint{kind: "tree", ref: "HEAD", label: "HEAD"})
+	}
+	m.options = append(m.options, endpoint{kind: "group", label: "Branches"}, endpoint{kind: "group", label: "Commits"}, endpoint{kind: "group", label: "Remotas"}, endpoint{kind: "group", label: "Tags"})
 }
 func (m *model) loadStats() tea.Cmd {
 	m.invalidate()
@@ -166,8 +177,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.choosing {
 			switch k {
 			case "esc":
-				m.invalidate()
-				m.choosing = false
+				if m.group != "" {
+					m.showGroups()
+				} else {
+					m.invalidate()
+					m.choosing = false
+				}
 				return m, nil
 			case "up":
 				if m.cursor > 0 {
@@ -191,6 +206,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			case "enter":
 				if !m.loading && m.cursor < len(m.options) {
+					if m.options[m.cursor].kind == "group" {
+						m.group = m.options[m.cursor].label
+						m.cursor = 0
+						return m, m.loadOptions()
+					}
 					if m.focus == 0 {
 						m.from = m.options[m.cursor]
 					} else {
@@ -200,7 +220,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.loadStats()
 				}
 			case "backspace":
-				if len([]rune(m.query)) > 0 {
+				if m.group != "" && len([]rune(m.query)) > 0 {
 					r := []rune(m.query)
 					m.query = string(r[:len(r)-1])
 					m.offset = 0
@@ -208,7 +228,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.loadOptions()
 				}
 			default:
-				if msg.Type == tea.KeyRunes {
+				if m.group != "" && msg.Type == tea.KeyRunes {
 					m.query += string(msg.Runes)
 					m.offset = 0
 					m.cursor = 0
@@ -254,11 +274,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			if m.focus < 2 {
 				m.choosing = true
-				m.query = ""
-				m.offset = 0
-				m.cursor = 0
-				m.message = ""
-				return m, m.loadOptions()
+				m.showGroups()
+				return m, nil
 			}
 			return m.open(false)
 		case "a":
@@ -292,7 +309,11 @@ func (m model) View() string {
 	}
 	fmt.Fprintf(&b, "%s De:   %s\n%s Para: %s\n", mark(0), label(m.from), mark(1), label(m.to))
 	if m.choosing {
-		fmt.Fprintf(&b, "\nBuscar: %s_  (página %d)\n", m.query, m.offset/100+1)
+		if m.group == "" {
+			b.WriteString("\nEscolha o tipo:\n")
+		} else {
+			fmt.Fprintf(&b, "\n%s — Buscar: %s_  (página %d)\n", m.group, m.query, m.offset/100+1)
+		}
 		if m.loading {
 			b.WriteString("Carregando...\n")
 		} else {
