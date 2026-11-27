@@ -1,10 +1,56 @@
 package main
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	"flag"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
+
+func TestCLIHelperProcess(t *testing.T) {
+	if os.Getenv("FASTGITDIFF_TEST_CLI") != "1" {
+		return
+	}
+	os.Args = []string{"fastgitdiff", os.Getenv("FASTGITDIFF_TEST_ARG")}
+	if arg := os.Getenv("FASTGITDIFF_TEST_EXTRA_ARG"); arg != "" {
+		os.Args = append(os.Args, arg)
+	}
+	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
+	main()
+}
+
+func TestCLIHelpAndVersion(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCLIHelperProcess$")
+	cmd.Env = append(os.Environ(), "FASTGITDIFF_TEST_CLI=1", "FASTGITDIFF_TEST_ARG=--tool=vimdiff", "FASTGITDIFF_TEST_EXTRA_ARG=--version")
+	if output, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(output), "fastgitdiff dev") {
+		t.Fatalf("--tool: output %q, error %v", output, err)
+	}
+	for _, arg := range []string{"--help", "-h", "--version"} {
+		t.Run(arg, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestCLIHelperProcess$")
+			cmd.Env = append(os.Environ(), "FASTGITDIFF_TEST_CLI=1", "FASTGITDIFF_TEST_ARG="+arg)
+			output, err := cmd.CombinedOutput()
+			if err != nil || !strings.Contains(string(output), "fastgitdiff dev") {
+				t.Fatalf("%s: output %q, error %v", arg, output, err)
+			}
+			if arg != "--version" && !strings.Contains(string(output), "Uso:") {
+				t.Fatalf("%s: ajuda ausente: %q", arg, output)
+			}
+		})
+	}
+	for _, arg := range []string{"--helper", "-helper", "-help", "--h", "-tool", "-tool=vimdiff"} {
+		t.Run(arg, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestCLIHelperProcess$")
+			cmd.Env = append(os.Environ(), "FASTGITDIFF_TEST_CLI=1", "FASTGITDIFF_TEST_ARG="+arg)
+			if err := cmd.Run(); err == nil {
+				t.Fatalf("%s deve ser rejeitado", arg)
+			}
+		})
+	}
+}
 
 func TestGroupedSelector(t *testing.T) {
 	m := model{}

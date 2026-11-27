@@ -152,7 +152,7 @@ func (m model) open(all bool) (tea.Model, tea.Cmd) {
 		_, diffErr := m.repo.git(context.Background(), "config", "--get", "diff.tool")
 		_, mergeErr := m.repo.git(context.Background(), "config", "--get", "merge.tool")
 		if diffErr != nil && mergeErr != nil {
-			m.message = "Configure diff.tool no Git ou informe -tool"
+			m.message = "Configure diff.tool no Git ou informe --tool"
 			return m, nil
 		}
 	}
@@ -468,15 +468,36 @@ func (m model) View() string {
 	b.WriteString("\nTab foco • Enter selecionar/abrir • / filtrar • a todos • x inverter • c limpar • r atualizar • q sair\n")
 	return b.String()
 }
+
+var version = "dev"
+
 func main() {
 	tool := flag.String("tool", "", "nome da ferramenta configurada no Git")
-	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "Uso: fastgitdiff [-tool nome] [caminho]\n")
-		flag.PrintDefaults()
+	showVersion := flag.Bool("version", false, "mostrar versão")
+	flag.CommandLine.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), "fastgitdiff %s\nUso: fastgitdiff [--tool nome] [caminho]\n\nOpções:\n  --tool nome  nome da ferramenta configurada no Git\n  --version    mostrar versão\n  --help, -h   mostrar ajuda\n", version)
+	}
+	for i := 1; i < len(os.Args); i++ {
+		arg := os.Args[i]
+		if arg == "--" || !strings.HasPrefix(arg, "-") || arg == "-" {
+			break
+		}
+		if arg == "-help" || arg == "--h" || arg == "-tool" || strings.HasPrefix(arg, "-tool=") {
+			fmt.Fprintf(os.Stderr, "Opção desconhecida: %s\n", arg)
+			flag.CommandLine.Usage()
+			os.Exit(2)
+		}
+		if arg == "--tool" {
+			i++
+		}
 	}
 	flag.Parse()
+	if *showVersion {
+		fmt.Printf("fastgitdiff %s\n", version)
+		return
+	}
 	if flag.NArg() > 1 {
-		flag.Usage()
+		flag.CommandLine.Usage()
 		os.Exit(2)
 	}
 	dir := "."
