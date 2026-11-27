@@ -24,7 +24,7 @@ Use Tab para alternar entre os dois seletores e a lista de arquivos; Enter abre 
 - **Branch → Branch:** compara diretamente os estados, não o ancestral comum.
 - **/** filtra arquivos por caminho; Enter ou Esc sai da edição do filtro.
 - **a** abre todos os arquivos em uma única comparação de diretórios, ignorando o filtro.
-- **x** inverte os lados; **r** atualiza os stats; **q** sai.
+- **x** inverte os lados; **c** limpa as seleções; **r** atualiza os stats; **q** sai.
 
 Os totais sempre se referem à comparação inteira, independentemente do filtro; arquivos binários não têm contagem de linhas. Os resultados não são atualizados automaticamente: o difftool usa o estado atual quando é aberto, que pode ter mudado desde o último cálculo. O comportamento de renomeações e outras opções segue a configuração do Git. Arquivos não rastreados não aparecem, seguindo o padrão de `git diff` e `git difftool`.
 

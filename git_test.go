@@ -87,3 +87,35 @@ func TestSameEndpoint(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestReferencesShowCommit(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-q")
+	runGit(t, dir, "config", "user.name", "Teste")
+	runGit(t, dir, "config", "user.email", "teste@example.com")
+	runGit(t, dir, "commit", "--allow-empty", "-qm", "assunto do commit")
+	runGit(t, dir, "branch", "exemplo")
+	runGit(t, dir, "tag", "leve")
+	runGit(t, dir, "tag", "-a", "anotada", "-m", "mensagem da tag")
+	hash := runGit(t, dir, "rev-parse", "--short", "HEAD")
+	r := repository{dir: dir}
+	for _, group := range []string{"Branches", "Tags"} {
+		options, _, err := r.options(context.Background(), group, "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(options) == 0 {
+			t.Fatalf("%s vazio", group)
+		}
+		for _, option := range options {
+			if !strings.Contains(option.label, "("+hash+" assunto do commit)") {
+				t.Fatalf("%s: %s", group, option.label)
+			}
+		}
+	}
+	m := model{repo: r}
+	m.showGroups()
+	if len(m.options) < 3 || !strings.Contains(m.options[2].label, "("+hash+" assunto do commit)") {
+		t.Fatalf("HEAD: %+v", m.options)
+	}
+}

@@ -157,7 +157,8 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		if !ok {
 			return nil, false, fmt.Errorf("tipo desconhecido: %s", group)
 		}
-		c := exec.CommandContext(ctx, "git", "for-each-ref", "--format=%(refname)%09%(refname:short)", prefix)
+		format := "%(refname)%09%(refname:short)%09%(if)%(*objectname)%(then)%(*objectname:short) %(*subject)%(else)%(objectname:short) %(subject)%(end)"
+		c := exec.CommandContext(ctx, "git", "for-each-ref", "--format="+format, prefix)
 		c.Dir = r.dir
 		pipe, err := c.StdoutPipe()
 		if err != nil {
@@ -169,8 +170,8 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		scan := bufio.NewScanner(pipe)
 		stop := false
 		for scan.Scan() {
-			p := strings.SplitN(scan.Text(), "\t", 2)
-			if len(p) != 2 {
+			p := strings.SplitN(scan.Text(), "\t", 3)
+			if len(p) != 3 {
 				continue
 			}
 			typ := "Branch"
@@ -180,7 +181,7 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 			if strings.HasPrefix(p[0], "refs/tags/") {
 				typ = "Tag"
 			}
-			if !add(endpoint{"tree", p[0], typ + ": " + p[1]}) {
+			if !add(endpoint{"tree", p[0], typ + ": " + p[1] + " (" + strings.TrimSpace(p[2]) + ")"}) {
 				stop = true
 				break
 			}

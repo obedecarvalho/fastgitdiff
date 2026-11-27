@@ -63,8 +63,11 @@ func (m *model) showGroups() {
 	m.offset, m.cursor = 0, 0
 	m.more = false
 	m.options = []endpoint{{kind: "index", label: "Staged (índice)"}, {kind: "work", label: "Diretório de trabalho"}}
-	if _, err := m.repo.git(context.Background(), "rev-parse", "--verify", "HEAD^{commit}"); err == nil {
-		m.options = append(m.options, endpoint{kind: "tree", ref: "HEAD", label: "HEAD"})
+	if commit, err := m.repo.git(context.Background(), "log", "-1", "--format=%h %s", "HEAD"); err == nil {
+		m.options = append(m.options, endpoint{kind: "tree", ref: "HEAD", label: "HEAD (" + strings.TrimSpace(string(commit)) + ")"})
+	}
+	if commit, err := m.repo.git(context.Background(), "log", "-1", "--format=%h %s", "HEAD~1"); err == nil {
+		m.options = append(m.options, endpoint{kind: "tree", ref: "HEAD~1", label: "HEAD~1 (" + strings.TrimSpace(string(commit)) + ")"})
 	}
 	m.options = append(m.options, endpoint{kind: "group", label: "Branches"}, endpoint{kind: "group", label: "Commits"}, endpoint{kind: "group", label: "Remotas"}, endpoint{kind: "group", label: "Tags"})
 }
@@ -282,6 +285,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.open(true)
 		case "r":
 			return m, m.loadStats()
+		case "c":
+			m.invalidate()
+			m.from, m.to = endpoint{}, endpoint{}
+			m.files = nil
+			m.fileCursor = 0
+			m.message = ""
 		case "x":
 			m.from, m.to = m.to, m.from
 			return m, m.loadStats()
@@ -334,7 +343,11 @@ func (m model) View() string {
 				if i == m.cursor {
 					p = ">"
 				}
-				fmt.Fprintf(&b, "%s %s\n", p, m.options[i].label)
+				suffix := ""
+				if m.options[i].kind == "group" {
+					suffix = " ›"
+				}
+				fmt.Fprintf(&b, "%s %s%s\n", p, m.options[i].label, suffix)
 			}
 			if len(m.options) == 0 {
 				b.WriteString("Nenhum resultado\n")
@@ -383,7 +396,7 @@ func (m model) View() string {
 	} else if m.message != "" {
 		fmt.Fprintf(&b, "\n%s\n", m.message)
 	}
-	b.WriteString("\nTab foco • Enter selecionar/abrir • / filtrar • a todos • x inverter • r atualizar • q sair\nNão rastreados não são incluídos. 'Todos' ignora o filtro.\n")
+	b.WriteString("\nTab foco • Enter selecionar/abrir • / filtrar • a todos • x inverter • c limpar • r atualizar • q sair\n")
 	return b.String()
 }
 func main() {
