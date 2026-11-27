@@ -51,6 +51,10 @@ type optionsMsg struct {
 	more  bool
 	err   error
 }
+type countMsg struct {
+	id, total int
+	err       error
+}
 type statsMsg struct {
 	id    int
 	files []fileStat
@@ -66,6 +70,7 @@ type model struct {
 	options                    []endpoint
 	offset, cursor, fileCursor int
 	more, loading              bool
+	totalPages                 int
 	files                      []fileStat
 	message                    string
 	width, height              int
@@ -87,9 +92,16 @@ func (m *model) loadOptions() tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	m.loading = true
+	m.totalPages = -1
 	id := m.request
 	r, g, q, o := m.repo, m.group, m.query, m.offset
-	return func() tea.Msg { items, more, err := r.options(ctx, g, q, o); return optionsMsg{id, items, more, err} }
+	return tea.Batch(
+		func() tea.Msg {
+			items, more, _, err := r.options(ctx, g, q, o, false)
+			return optionsMsg{id, items, more, err}
+		},
+		func() tea.Msg { _, _, count, err := r.options(ctx, g, q, 0, true); return countMsg{id, count, err} },
+	)
 }
 func (m *model) showGroups() {
 	m.invalidate()
@@ -187,6 +199,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.cursor >= len(m.options) {
 			m.cursor = 0
+		}
+	case countMsg:
+		if msg.id != m.request {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.message = "Erro ao contar páginas: " + msg.err.Error()
+		} else {
+			m.totalPages = (msg.total + 99) / 100
 		}
 	case statsMsg:
 		if msg.id != m.request {
@@ -352,7 +373,14 @@ func (m model) View() string {
 		if m.group == "" {
 			b.WriteString("\nEscolha o tipo:\n")
 		} else {
-			fmt.Fprintf(&b, "\n%s — Buscar: %s_  (página %d)\n", m.group, m.query, m.offset/100+1)
+			page, total := m.offset/100+1, "?"
+			if m.totalPages >= 0 {
+				total = fmt.Sprint(m.totalPages)
+				if m.totalPages == 0 {
+					page = 0
+				}
+			}
+			fmt.Fprintf(&b, "\n%s — Buscar: %s_  (página %d/%s)\n", m.group, m.query, page, total)
 		}
 		if m.loading {
 			b.WriteString("Carregando...\n")

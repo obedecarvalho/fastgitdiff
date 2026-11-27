@@ -149,7 +149,7 @@ func (r repository) stats(ctx context.Context, a, b endpoint) ([]fileStat, error
 	}
 	return files, nil
 }
-func (r repository) options(ctx context.Context, group, query string, offset int) ([]endpoint, bool, error) {
+func (r repository) options(ctx context.Context, group, query string, offset int, countAll bool) ([]endpoint, bool, int, error) {
 	const page = 100
 	var result []endpoint
 	seen := 0
@@ -158,11 +158,11 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		if !fuzzyMatch(e.label, query) && !fuzzyMatch(e.ref, query) {
 			return true
 		}
-		if seen >= offset && len(result) < page {
+		if !countAll && seen >= offset && len(result) < page {
 			result = append(result, e)
 		}
 		seen++
-		if seen > offset+page {
+		if !countAll && seen > offset+page {
 			more = true
 			return false
 		}
@@ -172,17 +172,17 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		refs := map[string]string{"Branches": "refs/heads/", "Remotas": "refs/remotes/", "Tags": "refs/tags/"}
 		prefix, ok := refs[group]
 		if !ok {
-			return nil, false, fmt.Errorf("tipo desconhecido: %s", group)
+			return nil, false, 0, fmt.Errorf("tipo desconhecido: %s", group)
 		}
 		format := "%(refname)%09%(refname:short)%09%(if)%(*objectname)%(then)%(*objectname:short) %(*subject)%(else)%(objectname:short) %(subject)%(end)"
 		c := exec.CommandContext(ctx, "git", "for-each-ref", "--format="+format, prefix)
 		c.Dir = r.dir
 		pipe, err := c.StdoutPipe()
 		if err != nil {
-			return nil, false, err
+			return nil, false, 0, err
 		}
 		if err = c.Start(); err != nil {
-			return nil, false, err
+			return nil, false, 0, err
 		}
 		scan := bufio.NewScanner(pipe)
 		stop := false
@@ -209,15 +209,15 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		scanErr := scan.Err()
 		waitErr := c.Wait()
 		if !stop && scanErr != nil {
-			return nil, false, scanErr
+			return nil, false, 0, scanErr
 		}
 		if !stop && waitErr != nil {
-			return nil, false, waitErr
+			return nil, false, 0, waitErr
 		}
 		if stop {
-			return result, more, nil
+			return result, more, seen, nil
 		}
-		return result, more, nil
+		return result, more, seen, nil
 	}
 	// Stream history from local branches, tags and HEAD without retaining it all.
 	logArgs := []string{"log", "--branches", "--tags", "--format=%H%x09%h%x09%as%x09%s"}
@@ -228,10 +228,10 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 	c.Dir = r.dir
 	pipe, err := c.StdoutPipe()
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	if err = c.Start(); err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	scan := bufio.NewScanner(pipe)
 	scan.Buffer(make([]byte, 4096), 1024*1024)
@@ -253,14 +253,14 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 	scanErr := scan.Err()
 	waitErr := c.Wait()
 	if !stop && scanErr != nil {
-		return nil, false, scanErr
+		return nil, false, 0, scanErr
 	}
 	if !stop && waitErr != nil { // An unborn repository has no history.
 		if _, e := r.git(ctx, "rev-parse", "--verify", "HEAD^{commit}"); e == nil {
-			return nil, false, waitErr
+			return nil, false, 0, waitErr
 		}
 	}
-	return result, more, nil
+	return result, more, seen, nil
 }
 func totals(files []fileStat) (int, int) {
 	a, d := 0, 0

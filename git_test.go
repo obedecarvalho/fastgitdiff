@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,7 +65,7 @@ func TestUnbornRepository(t *testing.T) {
 	if err := r.validate(); err != nil {
 		t.Fatal(err)
 	}
-	opts, _, err := r.options(context.Background(), "Commits", "", 0)
+	opts, _, _, err := r.options(context.Background(), "Commits", "", 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestReferencesShowCommit(t *testing.T) {
 	hash := runGit(t, dir, "rev-parse", "--short", "HEAD")
 	r := repository{dir: dir}
 	for _, group := range []string{"Branches", "Tags"} {
-		options, _, err := r.options(context.Background(), group, "", 0)
+		options, _, _, err := r.options(context.Background(), group, "", 0, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,5 +132,25 @@ func TestFuzzyMatch(t *testing.T) {
 		if got := fuzzyMatch(tc.text, tc.query); got != tc.want {
 			t.Errorf("fuzzyMatch(%q,%q) = %v", tc.text, tc.query, got)
 		}
+	}
+}
+
+func TestOptionPaginationCount(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-q")
+	runGit(t, dir, "config", "user.name", "Teste")
+	runGit(t, dir, "config", "user.email", "teste@example.com")
+	runGit(t, dir, "commit", "--allow-empty", "-qm", "inicial")
+	for i := 0; i < 101; i++ {
+		runGit(t, dir, "branch", fmt.Sprintf("teste-%03d", i))
+	}
+	r := repository{dir: dir}
+	items, more, _, err := r.options(context.Background(), "Branches", "teste-", 0, false)
+	if err != nil || len(items) != 100 || !more {
+		t.Fatalf("page: %d %v %v", len(items), more, err)
+	}
+	_, _, count, err := r.options(context.Background(), "Branches", "teste-", 0, true)
+	if err != nil || count != 101 {
+		t.Fatalf("count: %d %v", count, err)
 	}
 }
