@@ -37,3 +37,5 @@ A TUI é suspensa enquanto o difftool executa e retomada ao terminar. Caso a fer
 ```sh
 go test ./...
 ```
+
+O GitHub Actions verifica a formatação, executa `go vet` e roda os testes em pushes para a branch `master` e pull requests direcionados a ela. Ao enviar uma tag, também compila binários Linux para AMD64 e ARM64 e cria uma release no GitHub.
