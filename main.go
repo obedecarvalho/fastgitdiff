@@ -1,0 +1,392 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+type optionsMsg struct {
+	id    int
+	items []endpoint
+	more  bool
+	err   error
+}
+type statsMsg struct {
+	id    int
+	files []fileStat
+	err   error
+}
+type toolMsg struct{ err error }
+type model struct {
+	repo                       repository
+	from, to                   endpoint
+	focus                      int // 0/1 selectors, 2 files
+	choosing, filtering        bool
+	query, filter              string
+	options                    []endpoint
+	offset, cursor, fileCursor int
+	more, loading              bool
+	files                      []fileStat
+	message                    string
+	width, height              int
+	request                    int
+	cancel                     context.CancelFunc
+}
+
+func (m model) Init() tea.Cmd { return nil }
+func (m *model) invalidate() {
+	if m.cancel != nil {
+		m.cancel()
+		m.cancel = nil
+	}
+	m.request++
+	m.loading = false
+}
+func (m *model) loadOptions() tea.Cmd {
+	m.invalidate()
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancel = cancel
+	m.loading = true
+	id := m.request
+	r, q, o := m.repo, m.query, m.offset
+	return func() tea.Msg { items, more, err := r.options(ctx, q, o); return optionsMsg{id, items, more, err} }
+}
+func (m *model) loadStats() tea.Cmd {
+	m.invalidate()
+	m.files = nil
+	m.fileCursor = 0
+	m.message = ""
+	if _, err := diffArgs(m.from, m.to); err != nil {
+		m.message = err.Error()
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancel = cancel
+	m.loading = true
+	id := m.request
+	r, a, b := m.repo, m.from, m.to
+	return func() tea.Msg { f, e := r.stats(ctx, a, b); return statsMsg{id, f, e} }
+}
+func (m model) visible() []fileStat {
+	var f []fileStat
+	for _, v := range m.files {
+		if strings.Contains(strings.ToLower(v.path), strings.ToLower(m.filter)) || strings.Contains(strings.ToLower(v.old), strings.ToLower(m.filter)) {
+			f = append(f, v)
+		}
+	}
+	return f
+}
+func (m model) open(all bool) (tea.Model, tea.Cmd) {
+	if m.loading || len(m.files) == 0 {
+		return m, nil
+	}
+	if m.repo.tool == "" {
+		_, diffErr := m.repo.git(context.Background(), "config", "--get", "diff.tool")
+		_, mergeErr := m.repo.git(context.Background(), "config", "--get", "merge.tool")
+		if diffErr != nil && mergeErr != nil {
+			m.message = "Configure diff.tool no Git ou informe -tool"
+			return m, nil
+		}
+	}
+	args, err := diffArgs(m.from, m.to)
+	if err != nil {
+		m.message = err.Error()
+		return m, nil
+	}
+	cmdargs := []string{"difftool", "--no-prompt"}
+	if m.repo.tool != "" {
+		cmdargs = append(cmdargs, "--tool="+m.repo.tool)
+	}
+	if all {
+		cmdargs = append(cmdargs, "--dir-diff")
+	}
+	cmdargs = append(cmdargs, args...)
+	cmdargs = append(cmdargs, "--")
+	if !all {
+		f := m.visible()
+		if m.fileCursor >= len(f) {
+			return m, nil
+		}
+		if f[m.fileCursor].old != "" {
+			cmdargs = append(cmdargs, ":(literal)"+f[m.fileCursor].old)
+		}
+		cmdargs = append(cmdargs, ":(literal)"+f[m.fileCursor].path)
+	}
+	c := exec.Command("git", cmdargs...)
+	c.Dir = m.repo.dir
+	return m, tea.ExecProcess(c, func(err error) tea.Msg { return toolMsg{err} })
+}
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+	case optionsMsg:
+		if msg.id != m.request {
+			return m, nil
+		}
+		m.loading = false
+		m.options = msg.items
+		m.more = msg.more
+		if msg.err != nil {
+			m.message = msg.err.Error()
+		}
+		if m.cursor >= len(m.options) {
+			m.cursor = 0
+		}
+	case statsMsg:
+		if msg.id != m.request {
+			return m, nil
+		}
+		m.loading = false
+		m.files = msg.files
+		if msg.err != nil {
+			m.message = msg.err.Error()
+		} else if len(m.files) == 0 {
+			m.message = "Nenhuma diferença encontrada"
+		}
+	case toolMsg:
+		if msg.err != nil {
+			m.message = "Falha no difftool: " + msg.err.Error()
+		} else {
+			m.message = "Difftool encerrado"
+		}
+	case tea.KeyMsg:
+		k := msg.String()
+		if k == "ctrl+c" {
+			m.invalidate()
+			return m, tea.Quit
+		}
+		if m.choosing {
+			switch k {
+			case "esc":
+				m.invalidate()
+				m.choosing = false
+				return m, nil
+			case "up":
+				if m.cursor > 0 {
+					m.cursor--
+				}
+			case "down":
+				if m.cursor+1 < len(m.options) {
+					m.cursor++
+				}
+			case "pgdown":
+				if m.more {
+					m.offset += 100
+					m.cursor = 0
+					return m, m.loadOptions()
+				}
+			case "pgup":
+				if m.offset > 0 {
+					m.offset -= 100
+					m.cursor = 0
+					return m, m.loadOptions()
+				}
+			case "enter":
+				if !m.loading && m.cursor < len(m.options) {
+					if m.focus == 0 {
+						m.from = m.options[m.cursor]
+					} else {
+						m.to = m.options[m.cursor]
+					}
+					m.choosing = false
+					return m, m.loadStats()
+				}
+			case "backspace":
+				if len([]rune(m.query)) > 0 {
+					r := []rune(m.query)
+					m.query = string(r[:len(r)-1])
+					m.offset = 0
+					m.cursor = 0
+					return m, m.loadOptions()
+				}
+			default:
+				if msg.Type == tea.KeyRunes {
+					m.query += string(msg.Runes)
+					m.offset = 0
+					m.cursor = 0
+					return m, m.loadOptions()
+				}
+			}
+			return m, nil
+		}
+		if m.filtering {
+			switch k {
+			case "esc", "enter":
+				m.filtering = false
+			case "backspace":
+				r := []rune(m.filter)
+				if len(r) > 0 {
+					m.filter = string(r[:len(r)-1])
+				}
+				m.fileCursor = 0
+			default:
+				if msg.Type == tea.KeyRunes {
+					m.filter += string(msg.Runes)
+					m.fileCursor = 0
+				}
+			}
+			return m, nil
+		}
+		switch k {
+		case "q":
+			m.invalidate()
+			return m, tea.Quit
+		case "tab", "right":
+			m.focus = (m.focus + 1) % 3
+		case "shift+tab", "left":
+			m.focus = (m.focus + 2) % 3
+		case "up":
+			if m.focus == 2 && m.fileCursor > 0 {
+				m.fileCursor--
+			}
+		case "down":
+			if m.focus == 2 && m.fileCursor+1 < len(m.visible()) {
+				m.fileCursor++
+			}
+		case "enter":
+			if m.focus < 2 {
+				m.choosing = true
+				m.query = ""
+				m.offset = 0
+				m.cursor = 0
+				m.message = ""
+				return m, m.loadOptions()
+			}
+			return m.open(false)
+		case "a":
+			return m.open(true)
+		case "r":
+			return m, m.loadStats()
+		case "x":
+			m.from, m.to = m.to, m.from
+			return m, m.loadStats()
+		case "/":
+			m.filtering = true
+			m.focus = 2
+		}
+	}
+	return m, nil
+}
+func label(e endpoint) string {
+	if e.kind == "" {
+		return "(selecione)"
+	}
+	return e.label
+}
+func (m model) View() string {
+	var b strings.Builder
+	b.WriteString("fastgitdiff — comparação Git\n\n")
+	mark := func(i int) string {
+		if m.focus == i {
+			return ">"
+		}
+		return " "
+	}
+	fmt.Fprintf(&b, "%s De:   %s\n%s Para: %s\n", mark(0), label(m.from), mark(1), label(m.to))
+	if m.choosing {
+		fmt.Fprintf(&b, "\nBuscar: %s_  (página %d)\n", m.query, m.offset/100+1)
+		if m.loading {
+			b.WriteString("Carregando...\n")
+		} else {
+			height := m.height - 11
+			if height < 3 {
+				height = 10
+			}
+			start := 0
+			if m.cursor >= height {
+				start = m.cursor - height + 1
+			}
+			end := start + height
+			if end > len(m.options) {
+				end = len(m.options)
+			}
+			for i := start; i < end; i++ {
+				p := " "
+				if i == m.cursor {
+					p = ">"
+				}
+				fmt.Fprintf(&b, "%s %s\n", p, m.options[i].label)
+			}
+			if len(m.options) == 0 {
+				b.WriteString("Nenhum resultado\n")
+			}
+		}
+		b.WriteString("\n↑/↓ navegar • PgUp/PgDn páginas • Enter escolher • Esc voltar\n")
+		if m.message != "" {
+			fmt.Fprintf(&b, "%s\n", m.message)
+		}
+		return b.String()
+	}
+	a, d := totals(m.files)
+	fmt.Fprintf(&b, "\n%s Arquivos: %d  +%d -%d (binários sem contagem)\n", mark(2), len(m.files), a, d)
+	fmt.Fprintf(&b, "Filtro: %s", m.filter)
+	if m.filtering {
+		b.WriteString("_")
+	}
+	b.WriteString("\n")
+	files := m.visible()
+	height := m.height - 11
+	if height < 3 {
+		height = 10
+	}
+	start := 0
+	if m.fileCursor >= height {
+		start = m.fileCursor - height + 1
+	}
+	end := start + height
+	if end > len(files) {
+		end = len(files)
+	}
+	for i := start; i < end; i++ {
+		f := files[i]
+		p := " "
+		if m.focus == 2 && i == m.fileCursor {
+			p = ">"
+		}
+		path := f.path
+		if f.old != "" {
+			path = f.old + " → " + f.path
+		}
+		fmt.Fprintf(&b, "%s %-4s +%s -%s %s\n", p, f.status, f.added, f.deleted, path)
+	}
+	if m.loading {
+		b.WriteString("\nCarregando...\n")
+	} else if m.message != "" {
+		fmt.Fprintf(&b, "\n%s\n", m.message)
+	}
+	b.WriteString("\nTab foco • Enter selecionar/abrir • / filtrar • a todos • x inverter • r atualizar • q sair\nNão rastreados não são incluídos. 'Todos' ignora o filtro.\n")
+	return b.String()
+}
+func main() {
+	tool := flag.String("tool", "", "nome da ferramenta configurada no Git")
+	flag.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), "Uso: fastgitdiff [-tool nome] [caminho]\n")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	if flag.NArg() > 1 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	dir := "."
+	if flag.NArg() == 1 {
+		dir = flag.Arg(0)
+	}
+	r := repository{dir: dir, tool: *tool}
+	if err := r.validate(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if _, err := tea.NewProgram(model{repo: r}, tea.WithAltScreen()).Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

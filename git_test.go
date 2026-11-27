@@ -1,0 +1,89 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func runGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	c := exec.Command("git", args...)
+	c.Dir = dir
+	c.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+	out, err := c.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %s: %v", args, out, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+func TestComparisons(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-q")
+	runGit(t, dir, "config", "user.name", "Teste")
+	runGit(t, dir, "config", "user.email", "teste@example.com")
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "arquivo"), []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("um\n")
+	runGit(t, dir, "add", "arquivo")
+	runGit(t, dir, "commit", "-qm", "primeiro")
+	write("um\ndois\n")
+	runGit(t, dir, "add", "arquivo")
+	write("um\ndois\ntres\n")
+	if err := os.WriteFile(filepath.Join(dir, "novo"), []byte("novo"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := repository{dir: dir}
+	head := endpoint{"tree", "HEAD", "HEAD"}
+	index := endpoint{kind: "index"}
+	work := endpoint{kind: "work"}
+	for _, tc := range []struct {
+		a, b     endpoint
+		add, del string
+	}{{head, index, "1", "0"}, {index, head, "0", "1"}, {index, work, "1", "0"}, {work, index, "0", "1"}, {head, work, "2", "0"}, {work, head, "0", "2"}} {
+		f, err := r.stats(context.Background(), tc.a, tc.b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(f) != 1 || f[0].path != "arquivo" || f[0].status != "M" || f[0].added != tc.add || f[0].deleted != tc.del {
+			t.Fatalf("%s -> %s: %+v", tc.a.kind, tc.b.kind, f)
+		}
+	}
+}
+func TestUnbornRepository(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-q")
+	r := repository{dir: dir}
+	if err := r.validate(); err != nil {
+		t.Fatal(err)
+	}
+	opts, _, err := r.options(context.Background(), "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opts) != 2 {
+		t.Fatalf("options: %+v", opts)
+	}
+	if _, err := r.stats(context.Background(), endpoint{kind: "index"}, endpoint{kind: "work"}); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestRenameParsing(t *testing.T) {
+	f := parseNumstat([]byte("1\t2\t\x00antigo\x00novo\x00"))
+	s := parseStatuses([]byte("R090\x00antigo\x00novo\x00"))
+	if len(f) != 1 || f[0].old != "antigo" || f[0].path != "novo" || s["novo"] != "R090" {
+		t.Fatalf("%+v %+v", f, s)
+	}
+}
+func TestSameEndpoint(t *testing.T) {
+	if _, err := diffArgs(endpoint{kind: "index"}, endpoint{kind: "index"}); err == nil {
+		t.Fatal("expected error")
+	}
+}
