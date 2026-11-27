@@ -1,3 +1,2 @@
-* preview ao navegar por arquivos
-* organizar layout Selecao|Arquivos|Preview
-* traduzir ferramenta para ingles
+* preview while browsing files
+* organize layout as Selection|Files|Preview

@@ -36,8 +36,8 @@ func TestCLIHelpAndVersion(t *testing.T) {
 			if err != nil || !strings.Contains(string(output), "fastgitdiff dev") {
 				t.Fatalf("%s: output %q, error %v", arg, output, err)
 			}
-			if arg != "--version" && !strings.Contains(string(output), "Uso:") {
-				t.Fatalf("%s: ajuda ausente: %q", arg, output)
+			if arg != "--version" && !strings.Contains(string(output), "Usage:") {
+				t.Fatalf("%s: help missing: %q", arg, output)
 			}
 		})
 	}
@@ -46,7 +46,7 @@ func TestCLIHelpAndVersion(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestCLIHelperProcess$")
 			cmd.Env = append(os.Environ(), "FASTGITDIFF_TEST_CLI=1", "FASTGITDIFF_TEST_ARG="+arg)
 			if err := cmd.Run(); err == nil {
-				t.Fatalf("%s deve ser rejeitado", arg)
+				t.Fatalf("%s must be rejected", arg)
 			}
 		})
 	}
@@ -90,7 +90,7 @@ func TestHeadParentShortcut(t *testing.T) {
 	m.showGroups()
 	for _, e := range m.options {
 		if e.ref == "HEAD~1" {
-			t.Fatal("HEAD~1 não deve aparecer sem commit anterior")
+			t.Fatal("HEAD~1 must not appear without a previous commit")
 		}
 	}
 	runGit(t, dir, "commit", "--allow-empty", "-qm", "segundo")
@@ -105,7 +105,7 @@ func TestHeadParentShortcut(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("atalho HEAD~1 ausente")
+		t.Fatal("HEAD~1 shortcut missing")
 	}
 }
 

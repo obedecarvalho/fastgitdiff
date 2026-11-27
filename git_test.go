@@ -96,24 +96,28 @@ func TestReferencesShowCommit(t *testing.T) {
 	runGit(t, dir, "config", "user.email", "teste@example.com")
 	runGit(t, dir, "commit", "--allow-empty", "-qm", "assunto do commit")
 	runGit(t, dir, "branch", "exemplo")
+	runGit(t, dir, "update-ref", "refs/remotes/origin/example", "HEAD")
 	runGit(t, dir, "tag", "leve")
 	runGit(t, dir, "tag", "-a", "anotada", "-m", "mensagem da tag")
 	hash := runGit(t, dir, "rev-parse", "--short", "HEAD")
 	r := repository{dir: dir}
-	for _, group := range []string{"Branches", "Tags"} {
+	for _, group := range []string{"Branches", "Remotes", "Tags"} {
 		options, _, _, err := r.options(context.Background(), group, "", 0, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(options) == 0 {
-			t.Fatalf("%s vazio", group)
+			t.Fatalf("%s is empty", group)
 		}
 		for _, option := range options {
+			if group == "Remotes" && !strings.HasPrefix(option.label, "Remote: ") {
+				t.Fatalf("unexpected remote label: %s", option.label)
+			}
 			if !strings.Contains(option.label, "("+hash+" assunto do commit)") {
 				t.Fatalf("%s: %s", group, option.label)
 			}
 			if !strings.Contains(option.label, "[HEAD]") {
-				t.Fatalf("%s sem HEAD: %s", group, option.label)
+				t.Fatalf("%s without HEAD: %s", group, option.label)
 			}
 		}
 	}

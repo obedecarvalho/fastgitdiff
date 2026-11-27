@@ -1,49 +1,44 @@
 # fastgitdiff
 
-TUI para comparar estados de um repositório Git e abrir as diferenças com `git difftool`. Focada em Linux, também funciona em terminais via SSH, desde que a ferramenta escolhida funcione no ambiente utilizado.
+A terminal interface for comparing Git repository states and opening differences with `git difftool`. Designed for Linux, it also works over SSH if the selected diff tool works in that environment.
 
-## Instalação e uso
+## Installation and usage
 
-Baixe o binário Linux para sua arquitetura (`amd64` ou `arm64`) na página de releases do repositório. Dê permissão de execução e execute-o:
+Download the latest Linux AMD64 release:
 
 ```sh
 VERSION=$(curl -fsSL https://api.github.com/repos/obedecarvalho/fastgitdiff/releases/latest | grep '"tag_name":' | cut -d '"' -f 4)
 curl -fL -o fastgitdiff "https://github.com/obedecarvalho/fastgitdiff/releases/download/${VERSION}/fastgitdiff-linux-${VERSION}-amd64"
+chmod +x fastgitdiff
+./fastgitdiff
 ```
+
+For Linux ARM64, replace `amd64` with `arm64` in the download URL. You can also [build from source](DEV.md#build-and-run).
+
+Git 2.43 or later and a diff tool configured in Git are required. To choose a tool or repository:
 
 ```sh
-chmod +x fastgitdiff-linux-VERSAO-amd64
-./fastgitdiff-linux-VERSAO-amd64
+./fastgitdiff --tool vimdiff /path/to/repository
 ```
 
-Substitua `VERSAO` pela tag da release e, se necessário, `amd64` por `arm64`. Também é possível [compilar a partir do código-fonte](DEV.md#compilação-e-execução).
+Without a path, the current directory is used. See [usage and configuration](DOCS.md) for details. Use `--help` or `-h` for help and `--version` to show the version.
 
-São necessários Git 2.43 ou superior e uma ferramenta de comparação configurada no Git. Para escolher outra ferramenta ou repositório:
+## Controls
 
-```sh
-./fastgitdiff-linux-VERSAO-amd64 --tool vimdiff /caminho/do/repositorio
-```
-
-Sem caminho, é usado o diretório atual. Consulte os [detalhes de uso e configuração](DOCS.md).
-
-Use `--help` ou `-h` para ver a ajuda e `--version` para consultar a versão.
-
-## Controles
-
-| Tecla | Ação |
+| Key | Action |
 | --- | --- |
-| Tab | Alternar o foco entre seletores e lista de arquivos |
-| Enter | Abrir seletor ou arquivo selecionado |
-| Setas / PgUp / PgDn | Navegar pelas opções e arquivos |
-| Esc | Voltar ou sair da edição do filtro |
-| / | Filtrar arquivos por caminho |
-| a | Abrir todos os arquivos em uma comparação de diretórios |
-| x | Inverter os lados da comparação |
-| c | Limpar as seleções |
-| r | Atualizar as estatísticas |
-| q | Sair |
+| Tab | Switch focus between selectors and the file list |
+| Enter | Open the selector or selected file |
+| Arrow keys / PgUp / PgDn | Navigate options and files |
+| Esc | Go back or stop editing the filter |
+| / | Filter files by path |
+| a | Open all files in a directory comparison |
+| x | Swap comparison sides |
+| c | Clear selections |
+| r | Refresh statistics |
+| q | Quit |
 
-## Documentação
+## Documentation
 
-- [Uso, comparações e configuração](DOCS.md)
-- [Compilação e desenvolvimento](DEV.md)
+- [Usage, comparisons and configuration](DOCS.md)
+- [Building and development](DEV.md)

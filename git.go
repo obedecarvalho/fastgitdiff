@@ -45,15 +45,15 @@ func (r repository) git(ctx context.Context, args ...string) ([]byte, error) {
 func (r repository) validate() error {
 	version, err := r.git(context.Background(), "--version")
 	if err != nil {
-		return fmt.Errorf("Git não encontrado: %w", err)
+		return fmt.Errorf("Git not found: %w", err)
 	}
 	var major, minor int
 	if _, err := fmt.Sscanf(string(version), "git version %d.%d", &major, &minor); err != nil || major < 2 || (major == 2 && minor < 43) {
-		return fmt.Errorf("Git 2.43 ou superior é necessário (encontrado: %s)", strings.TrimSpace(string(version)))
+		return fmt.Errorf("Git 2.43 or later is required (found: %s)", strings.TrimSpace(string(version)))
 	}
 	out, err := r.git(context.Background(), "rev-parse", "--is-inside-work-tree")
 	if err != nil || strings.TrimSpace(string(out)) != "true" {
-		return fmt.Errorf("o caminho não está em um repositório Git com diretório de trabalho")
+		return fmt.Errorf("path is not in a Git repository with a working tree")
 	}
 	return nil
 }
@@ -61,10 +61,10 @@ func (r repository) validate() error {
 // diffArgs describes the same ordered comparison for git diff and git difftool.
 func diffArgs(a, b endpoint) ([]string, error) {
 	if a.kind == "" || b.kind == "" {
-		return nil, fmt.Errorf("selecione os dois estados")
+		return nil, fmt.Errorf("select both states")
 	}
 	if a.kind == b.kind && a.ref == b.ref {
-		return nil, fmt.Errorf("selecione estados diferentes")
+		return nil, fmt.Errorf("select different states")
 	}
 	if a.kind == "tree" && b.kind == "tree" {
 		return []string{a.ref, b.ref}, nil
@@ -87,7 +87,7 @@ func diffArgs(a, b endpoint) ([]string, error) {
 	if a.kind == "work" && b.kind == "index" {
 		return []string{"-R"}, nil
 	}
-	return nil, fmt.Errorf("combinação de estados não suportada")
+	return nil, fmt.Errorf("unsupported combination of states")
 }
 func parseNumstat(data []byte) []fileStat {
 	parts := strings.Split(string(data), "\x00")
@@ -171,10 +171,10 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		return true
 	}
 	if group != "Commits" {
-		refs := map[string]string{"Branches": "refs/heads/", "Remotas": "refs/remotes/", "Tags": "refs/tags/"}
+		refs := map[string]string{"Branches": "refs/heads/", "Remotes": "refs/remotes/", "Tags": "refs/tags/"}
 		prefix, ok := refs[group]
 		if !ok {
-			return nil, false, 0, fmt.Errorf("tipo desconhecido: %s", group)
+			return nil, false, 0, fmt.Errorf("unknown type: %s", group)
 		}
 		format := "%(refname)%09%(refname:short)%09%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09%(if)%(*objectname)%(then)%(*objectname:short) %(*subject)%(else)%(objectname:short) %(subject)%(end)"
 		c := exec.CommandContext(ctx, "git", "for-each-ref", "--format="+format, prefix)
@@ -195,7 +195,7 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 			}
 			typ := "Branch"
 			if strings.HasPrefix(p[0], "refs/remotes/") {
-				typ = "Remota"
+				typ = "Remote"
 			}
 			if strings.HasPrefix(p[0], "refs/tags/") {
 				typ = "Tag"

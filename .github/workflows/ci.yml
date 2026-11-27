@@ -17,14 +17,14 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Verificar formatação
+      - name: Check formatting
         run: |
           files="$(gofmt -l *.go)"
           if [ -n "$files" ]; then
-            printf 'Arquivos não formatados:\n%s\n' "$files"
+            printf 'Unformatted files:\n%s\n' "$files"
             exit 1
           fi
-      - name: Análise estática
+      - name: Static analysis
         run: go vet ./...
-      - name: Testar
+      - name: Test
         run: go test ./...

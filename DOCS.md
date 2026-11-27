@@ -1,31 +1,31 @@
-# Documentação do fastgitdiff
+# fastgitdiff documentation
 
-## Uso e opções
+## Usage and options
 
 ```sh
-fastgitdiff [--tool nome] [caminho-do-repositorio]
+fastgitdiff [--tool name] [repository-path]
 ```
 
-Sem caminho, o programa usa o diretório atual. Repositórios bare não são suportados. Use `--tool` para escolher uma ferramenta reconhecida pelo Git, por exemplo `--tool vimdiff`; informe o nome da ferramenta, não o caminho do executável. Sem essa opção, o Git usa `diff.tool` ou `merge.tool` de sua configuração. Para comparar todos os arquivos de uma vez, a ferramenta precisa suportar comparação de diretórios (`git difftool --dir-diff`).
+Without a path, the current directory is used. Bare repositories are not supported. Use `--tool` to choose a tool recognized by Git, for example `--tool vimdiff`; specify the tool name, not its executable path. Without this option, Git uses `diff.tool` or `merge.tool` from its configuration. To compare all files at once, the tool must support directory comparisons (`git difftool --dir-diff`).
 
-Use `--help` ou `-h` para exibir a ajuda, incluindo a versão. Use `--version` para exibir apenas o nome e a versão do programa.
+Use `--help` or `-h` to show help, including the version. Use `--version` to show only the program name and version.
 
-## Comparações e navegação
+## Comparisons and navigation
 
-Use Tab para alternar entre os dois seletores e a lista de arquivos; Enter abre o seletor ou o arquivo selecionado. Os estados locais aparecem diretamente no seletor; branches, commits, remotas e tags são agrupados por tipo. Dentro de um grupo, digite para buscar por nome, hash ou assunto. Use as setas e PgUp/PgDn para navegar e Esc para voltar à lista principal. A busca de commits percorre o histórico de branches e tags locais e do HEAD; branches remotas também aparecem como referências, sem executar fetch.
+Use Tab to switch between the two selectors and the file list; Enter opens the selector or selected file. Local states appear directly in the selector; branches, commits, remotes and tags are grouped by type. Within a group, type to search by name, hash or subject. Use the arrow keys and PgUp/PgDn to navigate and Esc to return to the main list. Commit searches cover the history of local branches, tags and HEAD; remote branches also appear as references, without fetching.
 
-As buscas e o filtro de arquivos são fuzzy: os caracteres digitados precisam aparecer na mesma ordem, sem diferenciar maiúsculas de minúsculas. Use `/` para filtrar arquivos; Enter ou Esc sai da edição do filtro.
+Searches and the file filter use fuzzy matching: typed characters must appear in order, without case sensitivity. Use `/` to filter files; Enter or Esc stops editing the filter.
 
-Exemplos de comparação:
+Comparison examples:
 
-- **HEAD → Staged:** alterações preparadas para commit.
-- **Staged → Diretório de trabalho:** alterações ainda não preparadas.
-- **Branch → Branch:** compara diretamente os estados, não o ancestral comum.
+- **HEAD → Staged:** changes prepared for commit.
+- **Staged → Working tree:** changes not yet staged.
+- **Branch → Branch:** compares the states directly, not their common ancestor.
 
-Pressione `a` para abrir todos os arquivos em uma única comparação de diretórios, ignorando o filtro. A interface é suspensa enquanto o difftool executa e retomada ao terminar. Algumas combinações de estados iguais não produzem uma comparação e são indicadas na interface. Consulte a [lista de controles](README.md#controles).
+Press `a` to open all files in a single directory comparison, ignoring the filter. The interface is suspended while the difftool runs and resumes when it finishes. Some combinations of identical states do not produce a comparison and are indicated in the interface. See the [controls](README.md#controls).
 
-## Estatísticas e limitações
+## Statistics and limitations
 
-Os totais sempre se referem à comparação inteira, independentemente do filtro; arquivos binários não têm contagem de linhas. Os resultados não são atualizados automaticamente: pressione `r` para recalculá-los. O difftool usa o estado atual quando é aberto, que pode ter mudado desde o último cálculo.
+Totals always refer to the entire comparison, regardless of the filter; binary files do not have line counts. Results are not refreshed automatically: press `r` to recalculate them. The difftool uses the current state when opened, which may have changed since the last calculation.
 
-O comportamento de renomeações e outras opções segue a configuração do Git. Arquivos não rastreados não aparecem, seguindo o padrão de `git diff` e `git difftool`.
+Rename behavior and other options follow the Git configuration. Untracked files do not appear, following the default behavior of `git diff` and `git difftool`.

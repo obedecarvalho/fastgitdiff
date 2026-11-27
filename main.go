@@ -23,7 +23,7 @@ var (
 
 func endpointLabel(e endpoint) string {
 	if e.kind == "" {
-		return "(selecione)"
+		return "(select)"
 	}
 	label := e.label
 	if strings.HasPrefix(e.ref, "refs/") || e.ref == "HEAD" || e.ref == "HEAD~1" {
@@ -110,14 +110,14 @@ func (m *model) showGroups() {
 	m.group, m.query, m.message = "", "", ""
 	m.offset, m.cursor = 0, 0
 	m.more = false
-	m.options = []endpoint{{kind: "index", label: "Staged (índice)"}, {kind: "work", label: "Diretório de trabalho"}}
+	m.options = []endpoint{{kind: "index", label: "Staged (index)"}, {kind: "work", label: "Working tree"}}
 	if commit, err := m.repo.git(context.Background(), "log", "-1", "--format=%h %s", "HEAD"); err == nil {
 		m.options = append(m.options, endpoint{kind: "tree", ref: "HEAD", label: "HEAD (" + strings.TrimSpace(string(commit)) + ")"})
 	}
 	if commit, err := m.repo.git(context.Background(), "log", "-1", "--format=%h %s", "HEAD~1"); err == nil {
 		m.options = append(m.options, endpoint{kind: "tree", ref: "HEAD~1", label: "HEAD~1 (" + strings.TrimSpace(string(commit)) + ")"})
 	}
-	m.options = append(m.options, endpoint{kind: "group", label: "Branches"}, endpoint{kind: "group", label: "Commits"}, endpoint{kind: "group", label: "Remotas"}, endpoint{kind: "group", label: "Tags"})
+	m.options = append(m.options, endpoint{kind: "group", label: "Branches"}, endpoint{kind: "group", label: "Commits"}, endpoint{kind: "group", label: "Remotes"}, endpoint{kind: "group", label: "Tags"})
 }
 func (m *model) loadStats() tea.Cmd {
 	m.invalidate()
@@ -152,7 +152,7 @@ func (m model) open(all bool) (tea.Model, tea.Cmd) {
 		_, diffErr := m.repo.git(context.Background(), "config", "--get", "diff.tool")
 		_, mergeErr := m.repo.git(context.Background(), "config", "--get", "merge.tool")
 		if diffErr != nil && mergeErr != nil {
-			m.message = "Configure diff.tool no Git ou informe --tool"
+			m.message = "Configure diff.tool in Git or specify --tool"
 			return m, nil
 		}
 	}
@@ -207,7 +207,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil {
-			m.message = "Erro ao contar páginas: " + msg.err.Error()
+			m.message = "Error counting pages: " + msg.err.Error()
 		} else {
 			m.totalPages = (msg.total + 99) / 100
 		}
@@ -220,13 +220,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.message = msg.err.Error()
 		} else if len(m.files) == 0 {
-			m.message = "Nenhuma diferença encontrada"
+			m.message = "No differences found"
 		}
 	case toolMsg:
 		if msg.err != nil {
-			m.message = "Falha no difftool: " + msg.err.Error()
+			m.message = "Difftool failed: " + msg.err.Error()
 		} else {
-			m.message = "Difftool encerrado"
+			m.message = "Difftool finished"
 		}
 	case tea.KeyMsg:
 		k := msg.String()
@@ -363,17 +363,17 @@ func label(e endpoint) string {
 }
 func (m model) View() string {
 	var b strings.Builder
-	b.WriteString("fastgitdiff — comparação Git\n\n")
+	b.WriteString("fastgitdiff — Git comparison\n\n")
 	mark := func(i int) string {
 		if m.focus == i {
 			return ">"
 		}
 		return " "
 	}
-	fmt.Fprintf(&b, "%s De:   %s\n%s Para: %s\n", mark(0), label(m.from), mark(1), label(m.to))
+	fmt.Fprintf(&b, "%s From: %s\n%s To:   %s\n", mark(0), label(m.from), mark(1), label(m.to))
 	if m.choosing {
 		if m.group == "" {
-			b.WriteString("\nEscolha o tipo:\n")
+			b.WriteString("\nChoose a type:\n")
 		} else {
 			page, total := m.offset/100+1, "?"
 			if m.totalPages >= 0 {
@@ -382,10 +382,10 @@ func (m model) View() string {
 					page = 0
 				}
 			}
-			fmt.Fprintf(&b, "\n%s — Buscar: %s_  (página %d/%s)\n", m.group, m.query, page, total)
+			fmt.Fprintf(&b, "\n%s — Search: %s_  (page %d/%s)\n", m.group, m.query, page, total)
 		}
 		if m.loading {
-			b.WriteString("Carregando...\n")
+			b.WriteString("Loading...\n")
 		} else {
 			height := m.height - 11
 			if height < 3 {
@@ -411,18 +411,18 @@ func (m model) View() string {
 				fmt.Fprintf(&b, "%s %s%s\n", p, endpointLabel(m.options[i]), suffix)
 			}
 			if len(m.options) == 0 {
-				b.WriteString("Nenhum resultado\n")
+				b.WriteString("No results\n")
 			}
 		}
-		b.WriteString("\n↑/↓ navegar • PgUp/PgDn páginas • Enter escolher • Esc voltar\n")
+		b.WriteString("\n↑/↓ navigate • PgUp/PgDn pages • Enter select • Esc back\n")
 		if m.message != "" {
 			fmt.Fprintf(&b, "%s\n", m.message)
 		}
 		return b.String()
 	}
 	a, d := totals(m.files)
-	fmt.Fprintf(&b, "\n%s Arquivos: %d  %s %s (binários sem contagem)\n", mark(2), len(m.files), addedStyle.Render(fmt.Sprintf("+%d", a)), deletedStyle.Render(fmt.Sprintf("-%d", d)))
-	fmt.Fprintf(&b, "Filtro: %s", m.filter)
+	fmt.Fprintf(&b, "\n%s Files: %d  %s %s (binary files not counted)\n", mark(2), len(m.files), addedStyle.Render(fmt.Sprintf("+%d", a)), deletedStyle.Render(fmt.Sprintf("-%d", d)))
+	fmt.Fprintf(&b, "Filter: %s", m.filter)
 	if m.filtering {
 		b.WriteString("_")
 	}
@@ -452,7 +452,7 @@ func (m model) View() string {
 		}
 		added, deleted := "+"+f.added, "-"+f.deleted
 		if f.added == "-" {
-			added = "binário"
+			added = "binary"
 			deleted = ""
 		} else {
 			added = addedStyle.Render(added)
@@ -461,21 +461,21 @@ func (m model) View() string {
 		fmt.Fprintf(&b, "%s %s %s %s %s\n", p, statusStyle(f.status).Render(fmt.Sprintf("%-4s", f.status)), added, deleted, path)
 	}
 	if m.loading {
-		b.WriteString("\nCarregando...\n")
+		b.WriteString("\nLoading...\n")
 	} else if m.message != "" {
 		fmt.Fprintf(&b, "\n%s\n", m.message)
 	}
-	b.WriteString("\nTab foco • Enter selecionar/abrir • / filtrar • a todos • x inverter • c limpar • r atualizar • q sair\n")
+	b.WriteString("\nTab focus • Enter select/open • / filter • a all • x swap • c clear • r refresh • q quit\n")
 	return b.String()
 }
 
 var version = "dev"
 
 func main() {
-	tool := flag.String("tool", "", "nome da ferramenta configurada no Git")
-	showVersion := flag.Bool("version", false, "mostrar versão")
+	tool := flag.String("tool", "", "name of the tool configured in Git")
+	showVersion := flag.Bool("version", false, "show version")
 	flag.CommandLine.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "fastgitdiff %s\nUso: fastgitdiff [--tool nome] [caminho]\n\nOpções:\n  --tool nome  nome da ferramenta configurada no Git\n  --version    mostrar versão\n  --help, -h   mostrar ajuda\n", version)
+		fmt.Fprintf(flag.CommandLine.Output(), "fastgitdiff %s\nUsage: fastgitdiff [--tool name] [path]\n\nOptions:\n  --tool name  name of the tool configured in Git\n  --version    show version\n  --help, -h   show help\n", version)
 	}
 	for i := 1; i < len(os.Args); i++ {
 		arg := os.Args[i]
@@ -483,7 +483,7 @@ func main() {
 			break
 		}
 		if arg == "-help" || arg == "--h" || arg == "-tool" || strings.HasPrefix(arg, "-tool=") {
-			fmt.Fprintf(os.Stderr, "Opção desconhecida: %s\n", arg)
+			fmt.Fprintf(os.Stderr, "Unknown option: %s\n", arg)
 			flag.CommandLine.Usage()
 			os.Exit(2)
 		}
