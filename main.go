@@ -9,7 +9,41 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
+
+var (
+	addedStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
+	deletedStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
+	modifiedStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	otherChangeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+	detailStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+)
+
+func endpointLabel(e endpoint) string {
+	if e.kind == "" {
+		return "(selecione)"
+	}
+	if strings.HasPrefix(e.ref, "refs/") || e.ref == "HEAD" || e.ref == "HEAD~1" {
+		if i := strings.Index(e.label, " ("); i >= 0 {
+			return e.label[:i] + detailStyle.Render(e.label[i:])
+		}
+	}
+	return e.label
+}
+
+func statusStyle(status string) lipgloss.Style {
+	if strings.HasPrefix(status, "A") {
+		return addedStyle
+	}
+	if strings.HasPrefix(status, "D") {
+		return deletedStyle
+	}
+	if strings.HasPrefix(status, "M") {
+		return modifiedStyle
+	}
+	return otherChangeStyle
+}
 
 type optionsMsg struct {
 	id    int
@@ -302,10 +336,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 func label(e endpoint) string {
-	if e.kind == "" {
-		return "(selecione)"
-	}
-	return e.label
+	return endpointLabel(e)
 }
 func (m model) View() string {
 	var b strings.Builder
@@ -347,7 +378,7 @@ func (m model) View() string {
 				if m.options[i].kind == "group" {
 					suffix = " ›"
 				}
-				fmt.Fprintf(&b, "%s %s%s\n", p, m.options[i].label, suffix)
+				fmt.Fprintf(&b, "%s %s%s\n", p, endpointLabel(m.options[i]), suffix)
 			}
 			if len(m.options) == 0 {
 				b.WriteString("Nenhum resultado\n")
@@ -360,7 +391,7 @@ func (m model) View() string {
 		return b.String()
 	}
 	a, d := totals(m.files)
-	fmt.Fprintf(&b, "\n%s Arquivos: %d  +%d -%d (binários sem contagem)\n", mark(2), len(m.files), a, d)
+	fmt.Fprintf(&b, "\n%s Arquivos: %d  %s %s (binários sem contagem)\n", mark(2), len(m.files), addedStyle.Render(fmt.Sprintf("+%d", a)), deletedStyle.Render(fmt.Sprintf("-%d", d)))
 	fmt.Fprintf(&b, "Filtro: %s", m.filter)
 	if m.filtering {
 		b.WriteString("_")
@@ -389,7 +420,15 @@ func (m model) View() string {
 		if f.old != "" {
 			path = f.old + " → " + f.path
 		}
-		fmt.Fprintf(&b, "%s %-4s +%s -%s %s\n", p, f.status, f.added, f.deleted, path)
+		added, deleted := "+"+f.added, "-"+f.deleted
+		if f.added == "-" {
+			added = "binário"
+			deleted = ""
+		} else {
+			added = addedStyle.Render(added)
+			deleted = deletedStyle.Render(deleted)
+		}
+		fmt.Fprintf(&b, "%s %s %s %s %s\n", p, statusStyle(f.status).Render(fmt.Sprintf("%-4s", f.status)), added, deleted, path)
 	}
 	if m.loading {
 		b.WriteString("\nCarregando...\n")
