@@ -15,6 +15,13 @@ chmod +x fastgitdiff
 
 For Linux ARM64, replace `amd64` with `arm64` in the download URL. You can also [build from source](DEV.md#build-and-run).
 
+To run `fastgitdiff` from any directory, install it in `$HOME/.local/bin`:
+
+```sh
+mkdir -p "$HOME/.local/bin"
+mv fastgitdiff "$HOME/.local/bin/fastgitdiff"
+```
+
 Git 2.43 or later and a diff tool configured in Git are required. To choose a tool or repository:
 
 ```sh
