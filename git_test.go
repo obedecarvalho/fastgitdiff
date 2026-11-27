@@ -112,7 +112,14 @@ func TestReferencesShowCommit(t *testing.T) {
 			if !strings.Contains(option.label, "("+hash+" assunto do commit)") {
 				t.Fatalf("%s: %s", group, option.label)
 			}
+			if !strings.Contains(option.label, "[HEAD]") {
+				t.Fatalf("%s sem HEAD: %s", group, option.label)
+			}
 		}
+	}
+	commits, _, _, err := r.options(context.Background(), "Commits", "", 0, false)
+	if err != nil || len(commits) != 1 || !strings.Contains(commits[0].label, "[HEAD]") {
+		t.Fatalf("commits: %+v, %v", commits, err)
 	}
 	m := model{repo: r}
 	m.showGroups()

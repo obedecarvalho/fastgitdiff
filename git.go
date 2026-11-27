@@ -151,6 +151,8 @@ func (r repository) stats(ctx context.Context, a, b endpoint) ([]fileStat, error
 }
 func (r repository) options(ctx context.Context, group, query string, offset int, countAll bool) ([]endpoint, bool, int, error) {
 	const page = 100
+	headOutput, _ := r.git(ctx, "rev-parse", "--verify", "HEAD^{commit}")
+	head := strings.TrimSpace(string(headOutput))
 	var result []endpoint
 	seen := 0
 	more := false
@@ -174,7 +176,7 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		if !ok {
 			return nil, false, 0, fmt.Errorf("tipo desconhecido: %s", group)
 		}
-		format := "%(refname)%09%(refname:short)%09%(if)%(*objectname)%(then)%(*objectname:short) %(*subject)%(else)%(objectname:short) %(subject)%(end)"
+		format := "%(refname)%09%(refname:short)%09%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09%(if)%(*objectname)%(then)%(*objectname:short) %(*subject)%(else)%(objectname:short) %(subject)%(end)"
 		c := exec.CommandContext(ctx, "git", "for-each-ref", "--format="+format, prefix)
 		c.Dir = r.dir
 		pipe, err := c.StdoutPipe()
@@ -187,8 +189,8 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		scan := bufio.NewScanner(pipe)
 		stop := false
 		for scan.Scan() {
-			p := strings.SplitN(scan.Text(), "\t", 3)
-			if len(p) != 3 {
+			p := strings.SplitN(scan.Text(), "\t", 4)
+			if len(p) != 4 {
 				continue
 			}
 			typ := "Branch"
@@ -198,7 +200,11 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 			if strings.HasPrefix(p[0], "refs/tags/") {
 				typ = "Tag"
 			}
-			if !add(endpoint{"tree", p[0], typ + ": " + p[1] + " (" + strings.TrimSpace(p[2]) + ")"}) {
+			marker := ""
+			if head != "" && p[2] == head {
+				marker = " [HEAD]"
+			}
+			if !add(endpoint{"tree", p[0], typ + ": " + p[1] + marker + " (" + strings.TrimSpace(p[3]) + ")"}) {
 				stop = true
 				break
 			}
@@ -241,7 +247,11 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 		if len(p) != 4 {
 			continue
 		}
-		e := endpoint{"tree", p[0], "Commit: " + p[1] + " " + p[2] + " " + p[3]}
+		marker := ""
+		if head != "" && p[0] == head {
+			marker = " [HEAD]"
+		}
+		e := endpoint{"tree", p[0], "Commit: " + p[1] + marker + " " + p[2] + " " + p[3]}
 		if !add(e) {
 			stop = true
 			break

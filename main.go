@@ -18,18 +18,20 @@ var (
 	modifiedStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	otherChangeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 	detailStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	headStyle        = lipgloss.NewStyle().Foreground(lipgloss.Color("5")).Bold(true)
 )
 
 func endpointLabel(e endpoint) string {
 	if e.kind == "" {
 		return "(selecione)"
 	}
+	label := e.label
 	if strings.HasPrefix(e.ref, "refs/") || e.ref == "HEAD" || e.ref == "HEAD~1" {
 		if i := strings.Index(e.label, " ("); i >= 0 {
-			return e.label[:i] + detailStyle.Render(e.label[i:])
+			label = e.label[:i] + detailStyle.Render(e.label[i:])
 		}
 	}
-	return e.label
+	return strings.Replace(label, "[HEAD]", headStyle.Render("[HEAD]"), 1)
 }
 
 func statusStyle(status string) lipgloss.Style {
