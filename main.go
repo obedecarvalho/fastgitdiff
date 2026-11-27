@@ -90,7 +90,7 @@ func (m *model) loadStats() tea.Cmd {
 func (m model) visible() []fileStat {
 	var f []fileStat
 	for _, v := range m.files {
-		if strings.Contains(strings.ToLower(v.path), strings.ToLower(m.filter)) || strings.Contains(strings.ToLower(v.old), strings.ToLower(m.filter)) {
+		if fuzzyMatch(v.path, m.filter) || fuzzyMatch(v.old, m.filter) {
 			f = append(f, v)
 		}
 	}

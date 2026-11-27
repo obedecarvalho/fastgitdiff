@@ -13,6 +13,23 @@ type endpoint struct{ kind, ref, label string }
 type fileStat struct{ path, old, status, added, deleted string }
 type repository struct{ dir, tool string }
 
+func fuzzyMatch(text, query string) bool {
+	q := []rune(strings.ToLower(query))
+	if len(q) == 0 {
+		return true
+	}
+	i := 0
+	for _, r := range strings.ToLower(text) {
+		if r == q[i] {
+			i++
+			if i == len(q) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (r repository) git(ctx context.Context, args ...string) ([]byte, error) {
 	c := exec.CommandContext(ctx, "git", args...)
 	c.Dir = r.dir
@@ -138,7 +155,7 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 	seen := 0
 	more := false
 	add := func(e endpoint) bool {
-		if !strings.Contains(strings.ToLower(e.label), strings.ToLower(query)) {
+		if !fuzzyMatch(e.label, query) && !fuzzyMatch(e.ref, query) {
 			return true
 		}
 		if seen >= offset && len(result) < page {
@@ -225,9 +242,6 @@ func (r repository) options(ctx context.Context, group, query string, offset int
 			continue
 		}
 		e := endpoint{"tree", p[0], "Commit: " + p[1] + " " + p[2] + " " + p[3]}
-		if query != "" && strings.Contains(strings.ToLower(p[0]), strings.ToLower(query)) && !strings.Contains(strings.ToLower(e.label), strings.ToLower(query)) {
-			e.label += " " + p[0]
-		}
 		if !add(e) {
 			stop = true
 			break

@@ -119,3 +119,17 @@ func TestReferencesShowCommit(t *testing.T) {
 		t.Fatalf("HEAD: %+v", m.options)
 	}
 }
+
+func TestFuzzyMatch(t *testing.T) {
+	for _, tc := range []struct {
+		text, query string
+		want        bool
+	}{
+		{"feature/login", "flg", true}, {"Correção de Bug", "cçbug", true},
+		{"arquivo.go", "gz", false}, {"algo", "", true}, {"", "x", false},
+	} {
+		if got := fuzzyMatch(tc.text, tc.query); got != tc.want {
+			t.Errorf("fuzzyMatch(%q,%q) = %v", tc.text, tc.query, got)
+		}
+	}
+}

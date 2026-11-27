@@ -19,6 +19,8 @@ Sem caminho, usa o diretório atual. `-tool` é o nome reconhecido pelo Git, por
 
 Use Tab para alternar entre os dois seletores e a lista de arquivos; Enter abre o seletor ou o arquivo selecionado. Os estados locais aparecem diretamente no seletor; branches, commits, remotas e tags são agrupados por tipo. Dentro de um grupo, digite para buscar por nome, hash ou assunto. Use as setas e PgUp/PgDn para navegar e Esc para voltar à lista principal. A busca de commits percorre o histórico de branches e tags locais e do HEAD; branches remotas também aparecem como referências, sem executar fetch.
 
+As buscas e o filtro de arquivos são fuzzy: os caracteres digitados precisam aparecer na mesma ordem, sem diferenciar maiúsculas de minúsculas.
+
 - **HEAD → Staged:** alterações preparadas para commit.
 - **Staged → Diretório de trabalho:** alterações ainda não preparadas.
 - **Branch → Branch:** compara diretamente os estados, não o ancestral comum.
